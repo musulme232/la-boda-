@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Administrador</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Cormorant+Garamond:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ol:#66783f;--off:#e8e8e6}*{box-sizing:border-box;margin:0}
+body{background:var(--off);font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;color:#3d4a24;display:flex;justify-content:center}
+main{width:100%;max-width:480px;background:#fbfbf8;min-height:100vh}
+header{background:var(--ol);color:var(--off);text-align:center;padding:30px 16px}
+h1{font-family:'Dancing Script',cursive;font-size:38px;font-weight:600}
+.w{padding:18px}input{width:100%;padding:14px;border:1px solid #b9b99a;border-radius:14px;font:inherit;text-align:center;margin-bottom:10px}
+.st{display:flex;gap:8px;margin:6px 0 12px}.st div{flex:1;background:var(--off);border-radius:12px;padding:10px;text-align:center}.st b{display:block;font-size:28px;color:var(--ol)}
+.tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button,.big{flex:1;padding:12px;border-radius:12px;border:1px solid var(--ol);background:#fff;color:var(--ol);font:inherit;cursor:pointer}
+.tabs .on,.big{background:var(--ol);color:#fff}.big{width:100%}
+.row{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--off);padding:10px 0;gap:8px}
+.row b{display:block;font-size:20px}.ok{color:var(--ol)}.no{color:#a33}
+.acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.mini{border:1px solid #b9b99a;background:#fff;color:#3d4a24;border-radius:10px;padding:6px 10px;font:inherit;font-size:15px;cursor:pointer}
+.mini.red{border-color:#a33;color:#a33}.mini.go{background:#a33;color:#fff}.empty{padding:20px;text-align:center;color:#888}
+</style></head><body><main>
+<header><h1>Panel del administrador</h1><p>Confirmaciones de asistencia</p></header>
+<div class="w" id="login"><input type="password" id="pw" placeholder="Clave de administrador"><button class="big" id="go">Entrar</button><p id="err" class="no" style="text-align:center;margin-top:10px"></p></div>
+<div class="w" id="app" hidden>
+<div class="st"><div><b id="cs">0</b>Asisten</div><div><b id="cn">0</b>No asisten</div><div><b id="ct">0</b>Total</div></div>
+<div class="tabs"><button id="t1" class="on">Invitados</button><button id="t2">Papelera (<span id="cx">0</span>)</button></div>
+<div id="list"></div></div>
+<script>
+const API="PEGA_AQUI_LA_URL";
+const $=i=>document.getElementById(i);let clave=sessionStorage.getItem('k')||'',rows=[],tab='a',ask=null;
+async function call(o){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,clave})});return r.json()}
+async function load(){const j=await call({action:'list'});if(!j.ok)throw 0;rows=j.rows.sort((a,b)=>String(b.at).localeCompare(String(a.at)));draw()}
+async function enter(){clave=$('pw').value||clave;$('err').textContent='';try{await load();sessionStorage.setItem('k',clave);$('login').hidden=true;$('app').hidden=false}catch(e){$('err').textContent='Clave incorrecta o sin conexión.'}}
+$('go').onclick=enter;$('pw').onkeydown=e=>{if(e.key==='Enter')enter()};if(clave)enter();
+$('t1').onclick=()=>{tab='a';ask=null;draw()};$('t2').onclick=()=>{tab='t';ask=null;draw()};
+function mk(t,c,f){const b=document.createElement('button');b.className='mini '+c;b.textContent=t;b.onclick=f;return b}
+async function act(action,id){ask=null;try{await call({action,id});await load()}catch(e){draw()}}
+function draw(){
+  const A=rows.filter(r=>r.estado!=='papelera'),T=rows.filter(r=>r.estado==='papelera');
+  $('cs').textContent=A.filter(r=>r.attend==='si').length;$('cn').textContent=A.filter(r=>r.attend==='no').length;$('ct').textContent=A.length;$('cx').textContent=T.length;
+  $('t1').className=tab==='a'?'on':'';$('t2').className=tab==='t'?'on':'';
+  const L=$('list');L.innerHTML='';const list=tab==='a'?A:T;
+  if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent=tab==='a'?'Aún no hay confirmaciones.':'La papelera está vacía.';L.appendChild(e)}
+  list.forEach(r=>{
+    const d=document.createElement('div');d.className='row';const t=document.createElement('div');
+    const n=document.createElement('b');n.textContent=r.name||'(sin nombre)';
+    const s=document.createElement('small');s.className=r.attend==='si'?'ok':'no';s.textContent=r.attend==='si'?'Sí asiste':'No asiste';t.append(n,s);
+    const a=document.createElement('div');a.className='acts';
+    if(ask===r.id){const q=document.createElement('small');q.style.width='100%';q.style.textAlign='right';q.textContent=tab==='a'?'¿Mover a la papelera?':'¿Eliminar para siempre? No se puede deshacer.';
+      a.append(q,mk('Sí','go',()=>act(tab==='a'?'trash':'delete',r.id)),mk('Cancelar','',()=>{ask=null;draw()}))}
+    else if(tab==='a')a.append(mk('Eliminar','red',()=>{ask=r.id;draw()}));
+    else a.append(mk('Restaurar','',()=>act('restore',r.id)),mk('Borrar','red',()=>{ask=r.id;draw()}));
+    d.append(t,a);L.appendChild(d)});
+}
+</script></main></body></html>
