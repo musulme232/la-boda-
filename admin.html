@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Panel Administrador - Confirmaciones</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --text: #1f242b;
+      --muted: #667085;
+      --border: #dce1e7;
+      --primary: #264653;
+      --danger: #b42318;
+      --ok: #1f6f43;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .auth { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #eef2f6; color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: #eef2f6;
+    }
+    .badge.papelera { background: #fef3f2; color: var(--danger); }
+    .status { font-size: 0.9rem; color: var(--muted); }
+    .status.err { color: var(--danger); }
+    .status.ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <h1 style="margin:0;font-size:1.4rem;">Confirmaciones (Admin)</h1>
+        <a href="./index.html">Ver formulario público</a>
+      </div>
+
+      <div class="auth">
+        <input id="clave" type="password" placeholder="Clave de administrador" />
+        <select id="filtro">
+          <option value="activo">Activos</option>
+          <option value="papelera">Papelera</option>
+          <option value="todos">Todos</option>
+        </select>
+        <button id="cargar-btn" type="button">Cargar lista</button>
+      </div>
+      <div id="status" class="status" style="margin-top:10px;">Ingresa tu clave y pulsa Cargar lista.</div>
+    </div>
+
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Asistencia</th>
+            <th>Estado</th>
+            <th>Fecha</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="5" class="status">Sin datos cargados.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const API = "https://script.google.com/macros/s/AKfycbzjIzwbGlh_ehlajCrt87CekjFxfujEOfwdJ9PYrxecQg04OEtkFhYzfztB7k3oQcFf/exec";
+
+    const claveEl = document.getElementById("clave");
+    const filtroEl = document.getElementById("filtro");
+    const cargarBtn = document.getElementById("cargar-btn");
+    const statusEl = document.getElementById("status");
+    const tbody = document.getElementById("tbody");
+
+    let cacheRows = [];
+
+    function setStatus(text, kind) {
+      statusEl.textContent = text;
+      statusEl.className = "status " + (kind || "");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function callApi(payload) {
+      const clave = claveEl.value;
+      const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...payload, clave })
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error("Respuesta no JSON del servidor.");
+      }
+    }
+
+    function render() {
+      const filtro = filtroEl.value;
+      const rows = cacheRows.filter((r) => {
+        if (filtro === "todos") return true;
+        return (r.estado || "activo") === filtro;
+      });
+
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="status">No hay registros en esta vista.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((r) => {
+        const estado = r.estado || "activo";
+        const fecha = r.at ? new Date(r.at).toLocaleString() : "";
+        const btnEstado = estado === "papelera"
+          ? `<button class="secondary" data-act="restore" data-id="${escapeHtml(r.id)}">Restaurar</button>`
+          : `<button class="secondary" data-act="trash" data-id="${escapeHtml(r.id)}">Papelera</button>`;
+
+        return `
+          <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.attend)}</td>
+            <td><span class="badge ${escapeHtml(estado)}">${escapeHtml(estado)}</span></td>
+            <td>${escapeHtml(fecha)}</td>
+            <td class="actions">
+              ${btnEstado}
+              <button class="danger" data-act="delete" data-id="${escapeHtml(r.id)}">Eliminar</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function cargarLista() {
+      if (!claveEl.value.trim()) {
+        setStatus("Escribe la clave de administrador.", "err");
+        return;
+      }
+      cargarBtn.disabled = true;
+      setStatus("Cargando...", "");
+      try {
+        const data = await callApi({ action: "list" });
+        if (!data.ok) throw new Error(data.error || "Error al listar.");
+        cacheRows = Array.isArray(data.rows) ? data.rows : [];
+        render();
+        setStatus(`Cargados ${cacheRows.length} registro(s).`, "ok");
+      } catch (err) {
+        setStatus("Error: " + err.message, "err");
+      } finally {
+        cargarBtn.disabled = false;
+      }
+    }
+
+    cargarBtn.addEventListener("click", cargarLista);
+    filtroEl.addEventListener("change", render);
+
+    tbody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const action = btn.dataset.act;
+      const id = btn.dataset.id;
+
+      if (action === "delete" && !confirm("¿Eliminar este registro permanentemente?")) {
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        const data = await callApi({ action, id });
+        if (!data.ok) throw new Error(data.error || "Acción fallida.");
+        await cargarLista();
+      } catch (err) {
+        setStatus("Error: " + err.message, "err");
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
